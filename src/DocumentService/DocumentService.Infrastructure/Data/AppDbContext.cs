@@ -64,5 +64,30 @@ public class AppDbContext : DbContext
 
             entity.HasIndex(x => x.DocumentId);
         });
+
+        modelBuilder.Entity<Notification>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Recipient)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(x => x.Message)
+                .HasMaxLength(500)
+                .IsRequired();
+
+            entity.Property(x => x.EventType)
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.HasOne(x => x.Document)
+                .WithMany(x => x.Notifications)
+                .HasForeignKey(x => x.DocumentId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(x => x.DocumentId);
+            entity.HasIndex(x => new { x.Recipient, x.IsRead });
+        });
     }
 }

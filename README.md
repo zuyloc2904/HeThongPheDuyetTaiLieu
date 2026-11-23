@@ -76,3 +76,8 @@ dotnet run --project src/DocumentService/DocumentService.Api
 ## Test
 
 Swagger UI: /swagger
+# Tuần 3 Sửa database và thêm DTOs
+
+# Tuần 4 Quy trình phê duyệt tài liệu
+
+# Tuần 5 xây dựng độc lập Notification Service

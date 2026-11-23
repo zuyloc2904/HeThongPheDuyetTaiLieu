@@ -6,6 +6,7 @@
     <Project Path="src/DocumentService/DocumentService.Infrastructure/DocumentService.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/NotificationService/">
+    <Project Path="src/NotificationService/NotificationService.Api/NotificationService.Api.csproj" />
     <Project Path="src/NotificationService/NotificationService.Worker/NotificationService.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/">
