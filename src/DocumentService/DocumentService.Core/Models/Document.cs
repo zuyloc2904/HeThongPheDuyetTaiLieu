@@ -2,7 +2,7 @@
 
 public class Document
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Id { get; set; }
 
     public string Title { get; set; } = string.Empty;
 
@@ -14,11 +14,13 @@ public class Document
 
     public string Status { get; set; } = "Draft";
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; }
 
-    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; }
 
-    public List<ApprovalHistory> ApprovalHistories { get; set; } = new();
+    public ICollection<ApprovalHistory> ApprovalHistories { get; set; }
+        = new List<ApprovalHistory>();
 
-    public List<Notification> Notifications { get; set; } = new();
+    public ICollection<Notification> Notifications { get; set; }
+        = new List<Notification>();
 }

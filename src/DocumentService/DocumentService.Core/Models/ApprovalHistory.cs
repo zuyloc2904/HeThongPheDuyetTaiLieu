@@ -2,7 +2,7 @@
 
 public class ApprovalHistory
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Id { get; set; }
 
     public Guid DocumentId { get; set; }
 
@@ -12,7 +12,7 @@ public class ApprovalHistory
 
     public string? Comment { get; set; }
 
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; set; }
 
     public Document? Document { get; set; }
 }

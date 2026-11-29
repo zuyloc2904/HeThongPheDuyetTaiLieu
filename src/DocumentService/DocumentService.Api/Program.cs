@@ -251,5 +251,251 @@ app.MapDelete("/documents/{id:guid}", async (
 
     return Results.NoContent();
 });
+// SUBMIT DOCUMENT FOR APPROVAL
+app.MapPost("/documents/{id:guid}/submit", async (
+    Guid id,
+    AppDbContext db) =>
+{
+    var document = await db.Documents
+        .FirstOrDefaultAsync(x => x.Id == id);
 
+    if (document == null)
+    {
+        return Results.NotFound(new
+        {
+            message = "Document not found"
+        });
+    }
+
+    if (document.Status != "Draft")
+    {
+        return Results.Conflict(new
+        {
+            message = "Only Draft documents can be submitted"
+        });
+    }
+
+    if (string.IsNullOrWhiteSpace(document.Approver))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Approver is required before submission"
+        });
+    }
+
+    document.Status = "Submitted";
+    document.UpdatedAt = DateTime.UtcNow;
+
+    db.ApprovalHistories.Add(new ApprovalHistory
+    {
+        Id = Guid.NewGuid(),
+        DocumentId = document.Id,
+        Action = "Submitted",
+        Actor = document.CreatedBy,
+        Comment = "Document submitted for approval",
+        CreatedAt = DateTime.UtcNow
+    });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        message = "Document submitted successfully",
+        documentId = document.Id,
+        status = document.Status,
+        approver = document.Approver
+    });
+});
+// APPROVE DOCUMENT
+app.MapPost("/documents/{id:guid}/approve", async (
+    Guid id,
+    ApprovalActionRequest request,
+    AppDbContext db) =>
+{
+    var document = await db.Documents
+        .FirstOrDefaultAsync(x => x.Id == id);
+
+    if (document == null)
+    {
+        return Results.NotFound(new
+        {
+            message = "Document not found"
+        });
+    }
+
+    if (document.Status != "Submitted")
+    {
+        return Results.Conflict(new
+        {
+            message = "Only Submitted documents can be approved"
+        });
+    }
+
+    if (string.IsNullOrWhiteSpace(request.Actor))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Actor is required"
+        });
+    }
+
+    if (!string.Equals(
+        document.Approver?.Trim(),
+        request.Actor.Trim(),
+        StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Json(
+            new { message = "You are not the assigned approver" },
+            statusCode: StatusCodes.Status403Forbidden
+        );
+    }
+
+    if (request.Comment?.Length > 1000)
+    {
+        return Results.BadRequest(new
+        {
+            message = "Comment cannot exceed 1000 characters"
+        });
+    }
+
+    document.Status = "Approved";
+    document.UpdatedAt = DateTime.UtcNow;
+
+    db.ApprovalHistories.Add(new ApprovalHistory
+    {
+        Id = Guid.NewGuid(),
+        DocumentId = document.Id,
+        Action = "Approved",
+        Actor = request.Actor.Trim(),
+        Comment = request.Comment?.Trim(),
+        CreatedAt = DateTime.UtcNow
+    });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        message = "Document approved successfully",
+        documentId = document.Id,
+        status = document.Status,
+        approvedBy = request.Actor
+    });
+});
+// REJECT DOCUMENT
+app.MapPost("/documents/{id:guid}/reject", async (
+    Guid id,
+    ApprovalActionRequest request,
+    AppDbContext db) =>
+{
+    var document = await db.Documents
+        .FirstOrDefaultAsync(x => x.Id == id);
+
+    if (document == null)
+    {
+        return Results.NotFound(new
+        {
+            message = "Document not found"
+        });
+    }
+
+    if (document.Status != "Submitted")
+    {
+        return Results.Conflict(new
+        {
+            message = "Only Submitted documents can be rejected"
+        });
+    }
+
+    if (string.IsNullOrWhiteSpace(request.Actor))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Actor is required"
+        });
+    }
+
+    if (!string.Equals(
+        document.Approver?.Trim(),
+        request.Actor.Trim(),
+        StringComparison.OrdinalIgnoreCase))
+    {
+        return Results.Json(
+            new { message = "You are not the assigned approver" },
+            statusCode: StatusCodes.Status403Forbidden
+        );
+    }
+
+    if (string.IsNullOrWhiteSpace(request.Comment))
+    {
+        return Results.BadRequest(new
+        {
+            message = "Rejection reason is required"
+        });
+    }
+
+    if (request.Comment.Trim().Length > 1000)
+    {
+        return Results.BadRequest(new
+        {
+            message = "Comment cannot exceed 1000 characters"
+        });
+    }
+
+    document.Status = "Rejected";
+    document.UpdatedAt = DateTime.UtcNow;
+
+    db.ApprovalHistories.Add(new ApprovalHistory
+    {
+        Id = Guid.NewGuid(),
+        DocumentId = document.Id,
+        Action = "Rejected",
+        Actor = request.Actor.Trim(),
+        Comment = request.Comment.Trim(),
+        CreatedAt = DateTime.UtcNow
+    });
+
+    await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        message = "Document rejected successfully",
+        documentId = document.Id,
+        status = document.Status,
+        rejectedBy = request.Actor,
+        reason = request.Comment
+    });
+});
+// GET APPROVAL HISTORY
+app.MapGet("/documents/{id:guid}/history", async (
+    Guid id,
+    AppDbContext db) =>
+{
+    var documentExists = await db.Documents
+        .AnyAsync(x => x.Id == id);
+
+    if (!documentExists)
+    {
+        return Results.NotFound(new
+        {
+            message = "Document not found"
+        });
+    }
+
+    var histories = await db.ApprovalHistories
+        .AsNoTracking()
+        .Where(x => x.DocumentId == id)
+        .OrderBy(x => x.CreatedAt)
+        .Select(x => new
+        {
+            x.Id,
+            x.DocumentId,
+            x.Action,
+            x.Actor,
+            x.Comment,
+            x.CreatedAt
+        })
+        .ToListAsync();
+
+    return Results.Ok(histories);
+});
 app.Run();
