@@ -18,6 +18,16 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // Đăng ký RabbitMQ Publisher
 builder.Services.AddSingleton<DocumentEventPublisher>();
 
+// Bật CORS cho Web Client tuần 5
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowClient", policy =>
+        policy.SetIsOriginAllowed(_ => true)
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials());
+});
+
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();

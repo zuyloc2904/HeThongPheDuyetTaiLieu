@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ Thống Phê Duyệt Tài Liệu</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+  <style>
+    :root { --primary: #2563eb; --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #1e293b; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 16px 24px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+    .card { background: var(--card); padding: 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    h2 { margin-top: 0; font-size: 1.15rem; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 4px; }
+    input, textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box; }
+    button { background: var(--primary); color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+    button:hover { opacity: 0.9; }
+    button.btn-success { background: #16a34a; }
+    button.btn-danger { background: #dc2626; }
+    button.btn-warning { background: #d97706; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+    .badge { padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
+    .Draft { background: #e2e8f0; color: #475569; }
+    .Submitted { background: #fef3c7; color: #b45309; }
+    .Approved { background: #dcfce7; color: #15803d; }
+    .Rejected { background: #fee2e2; color: #b91c1c; }
+    .notif-item { padding: 10px; border-left: 4px solid var(--primary); background: #f1f5f9; border-radius: 4px; margin-bottom: 10px; font-size: 0.875rem; }
+    .notif-item.unread { background: #eff6ff; font-weight: 500; }
+    .notif-time { font-size: 0.75rem; color: #64748b; margin-top: 4px; }
+    #signalr-status { font-size: 0.8rem; padding: 4px 10px; border-radius: 20px; background: #fee2e2; color: #991b1b; }
+    #signalr-status.connected { background: #dcfce7; color: #166534; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <strong style="font-size: 1.25rem;">📄 Hệ Thống Phê Duyệt Tài Liệu</strong>
+    </div>
+    <div style="display: flex; gap: 12px; align-items: center;">
+      <span id="signalr-status">SignalR: Chưa kết nối</span>
+      <div>
+        <label style="display:inline; margin-right: 6px;">Tài khoản hiện tại:</label>
+        <select id="currentUser" style="width: 160px; display: inline-block;" onchange="switchUser()">
+          <option value="nhanvien01">nhanvien01 (Người tạo)</option>
+          <option value="quanly01">quanly01 (Người duyệt)</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- CỘT TRÁI: QUẢN LÝ TÀI LIỆU -->
+    <div>
+      <div class="card" style="margin-bottom: 20px;">
+        <h2>➕ Tạo tài liệu mới</h2>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label>Tiêu đề tài liệu</label>
+            <input type="text" id="docTitle" placeholder="VD: Đề xuất mua sắm thiết bị Q4" />
+          </div>
+          <div class="form-group">
+            <label>Người phê duyệt (Approver)</label>
+            <input type="text" id="docApprover" value="quanly01" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Nội dung tóm tắt</label>
+          <textarea id="docContent" rows="2" placeholder="Nhập nội dung chi tiết..."></textarea>
+        </div>
+        <button onclick="createDocument()">Lưu bản nháp (Draft)</button>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 style="border:none; margin:0;">📋 Danh sách tài liệu</h2>
+          <button onclick="loadDocuments()" style="background:#64748b; padding:5px 10px; font-size:0.8rem;">Làm mới</button>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Tiêu đề</th>
+              <th>Người tạo</th>
+              <th>Người duyệt</th>
+              <th>Trạng thái</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="docTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- CỘT PHẢI: THÔNG BÁO REAL-TIME -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 12px;">
+        <h2 style="border:none; margin:0; padding:0;">🔔 Thông báo (<span id="notifUserLabel">nhanvien01</span>)</h2>
+        <button onclick="loadNotifications()" style="background:#64748b; padding:4px 8px; font-size:0.75rem;">Tải lại</button>
+      </div>
+      <div id="notifList" style="max-height: 550px; overflow-y: auto;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const DOC_API = "http://localhost:5001";
+  const NOTIF_API = "http://localhost:5002";
+  let connection = null;
+
+  function getUser() {
+    return document.getElementById("currentUser").value;
+  }
+
+  async function initSignalR() {
+    connection = new signalR.HubConnectionBuilder()
+      .withUrl(`${NOTIF_API}/hubs/notifications`)
+      .withAutomaticReconnect()
+      .build();
+
+    // Lắng nghe sự kiện từ NotificationHub đẩy xuống
+    connection.on("ReceiveNotification", (notif) => {
+      const current = getUser();
+      if (!notif.recipient || notif.recipient.toLowerCase() === current.toLowerCase()) {
+        loadNotifications();
+        loadDocuments();
+      }
+    });
+
+    try {
+      await connection.start();
+      const statusEl = document.getElementById("signalr-status");
+      statusEl.textContent = "SignalR: Đã kết nối";
+      statusEl.classList.add("connected");
+      await joinUserGroup();
+    } catch (err) {
+      console.error("SignalR error:", err);
+    }
+  }
+
+  async function joinUserGroup() {
+    if (connection && connection.state === signalR.HubConnectionState.Connected) {
+      try {
+        await connection.invoke("JoinGroup", getUser());
+      } catch (_) {}
+    }
+  }
+
+  async function switchUser() {
+    document.getElementById("notifUserLabel").textContent = getUser();
+    await joinUserGroup();
+    await loadNotifications();
+    await loadDocuments();
+  }
+
+  async function createDocument() {
+    const title = document.getElementById("docTitle").value.trim();
+    const content = document.getElementById("docContent").value.trim();
+    const approver = document.getElementById("docApprover").value.trim();
+    if (!title) return alert("Vui lòng nhập tiêu đề tài liệu!");
+
+    const res = await fetch(`${DOC_API}/documents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, content, createdBy: getUser(), approver })
+    });
+
+    if (res.ok) {
+      document.getElementById("docTitle").value = "";
+      document.getElementById("docContent").value = "";
+      loadDocuments();
+    } else {
+      const err = await res.json();
+      alert(err.message || "Lỗi tạo tài liệu");
+    }
+  }
+
+  async function submitDoc(id) {
+    const res = await fetch(`${DOC_API}/documents/${id}/submit`, { method: "POST" });
+    if (res.ok) {
+      loadDocuments();
+    } else {
+      const err = await res.json();
+      alert(err.message);
+    }
+  }
+
+  async function approveDoc(id) {
+    const comment = prompt("Nhập ghi chú phê duyệt (không bắt buộc):", "Đồng ý phê duyệt");
+    if (comment === null) return;
+    const res = await fetch(`${DOC_API}/documents/${id}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actor: getUser(), comment })
+    });
+    if (res.ok) loadDocuments();
+    else alert((await res.json()).message);
+  }
+
+  async function rejectDoc(id) {
+    const reason = prompt("Nhập lý do từ chối (bắt buộc):");
+    if (!reason) return;
+    const res = await fetch(`${DOC_API}/documents/${id}/reject`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actor: getUser(), comment: reason })
+    });
+    if (res.ok) loadDocuments();
+    else alert((await res.json()).message);
+  }
+
+  async function loadDocuments() {
+    const res = await fetch(`${DOC_API}/documents`);
+    const docs = await res.json();
+    const user = getUser();
+    const tbody = document.getElementById("docTableBody");
+    tbody.innerHTML = docs.map(d => {
+      let actions = "";
+      if (d.status === "Draft" && d.createdBy === user) {
+        actions = `<button class="btn-warning" onclick="submitDoc('${d.id}')">Trình duyệt</button>`;
+      } else if (d.status === "Submitted" && d.approver === user) {
+        actions = `
+          <button class="btn-success" onclick="approveDoc('${d.id}')">Duyệt</button>
+          <button class="btn-danger" onclick="rejectDoc('${d.id}')">Từ chối</button>
+        `;
+      }
+      return `
+        <tr>
+          <td><strong>${d.title}</strong><br><small style="color:#64748b">${d.content || ""}</small></td>
+          <td>${d.createdBy}</td>
+          <td>${d.approver || "-"}</td>
+          <td><span class="badge ${d.status}">${d.status}</span></td>
+          <td>${actions || "-"}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  async function loadNotifications() {
+    const res = await fetch(`${NOTIF_API}/notifications?recipient=${encodeURIComponent(getUser())}`);
+    const list = await res.json();
+    const container = document.getElementById("notifList");
+    if (!list.length) {
+      container.innerHTML = `<p style="color:#64748b; font-size:0.875rem;">Chưa có thông báo nào.</p>`;
+      return;
+    }
+    container.innerHTML = list.map(n => `
+      <div class="notif-item ${n.isRead ? "" : "unread"}" onclick="markRead('${n.id}')">
+        <div>${n.message || n.title || "Thông báo mới"}</div>
+        <div class="notif-time">${new Date(n.createdAt).toLocaleString("vi-VN")} ${n.isRead ? "(Đã đọc)" : "• Nhấn để đánh dấu đã đọc"}</div>
+      </div>
+    `).join("");
+  }
+
+  async function markRead(id) {
+    await fetch(`${NOTIF_API}/notifications/${id}/read`, { method: "POST" });
+    loadNotifications();
+  }
+
+  // Khởi chạy ban đầu
+  loadDocuments();
+  loadNotifications();
+  initSignalR();
+</script>
+</body>
+</html>
