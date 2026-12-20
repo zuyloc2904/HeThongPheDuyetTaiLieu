@@ -9,7 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<NotificationDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// 2. Đăng ký SignalR & CORS (để Web Client ở tuần 5 kết nối được)
+// 2. Đăng ký SignalR & CORS
 builder.Services.AddSignalR();
 builder.Services.AddCors(options =>
 {
@@ -25,6 +25,7 @@ builder.Services.AddHostedService<DocumentEventConsumer>();
 
 var app = builder.Build();
 
+// Bật CORS TRƯỚC tất cả MapHub và MapGet/MapPost
 app.UseCors("AllowClient");
 
 // Endpoint kiểm tra sức khỏe service
@@ -53,7 +54,6 @@ app.MapPost("/notifications/{id:guid}/read", async (Guid id, NotificationDbConte
     return Results.Ok(notif);
 });
 
-// Map SignalR Hub
 app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();

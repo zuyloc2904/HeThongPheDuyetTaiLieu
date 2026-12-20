@@ -9,27 +9,78 @@ services:
       - "1433:1433"
     volumes:
       - sql_data:/var/opt/mssql
-    networks:
-      - document_network
+    restart: unless-stopped
 
   rabbitmq:
     image: rabbitmq:4-management
     container_name: document_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: "admin"
+      RABBITMQ_DEFAULT_PASS: "RabbitStrong@123"
     ports:
       - "5672:5672"
       - "15672:15672"
-    environment:
-      RABBITMQ_DEFAULT_USER: admin
-      RABBITMQ_DEFAULT_PASS: "RabbitStrong@123"
     volumes:
       - rabbit_data:/var/lib/rabbitmq
-    networks:
-      - document_network
+    restart: unless-stopped
+
+  document-service:
+    build:
+      context: .
+      dockerfile: src/DocumentService/DocumentService.Api/Dockerfile
+    container_name: document_service
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=DocumentApprovalDB;User Id=sa;Password=YourStrong@Passw0rd123;TrustServerCertificate=True;"
+      RabbitMQ__HostName: "rabbitmq"
+      RabbitMQ__Port: "5672"
+      RabbitMQ__UserName: "admin"
+      RabbitMQ__Password: "RabbitStrong@123"
+      RabbitMQ__ExchangeName: "document.events"
+    ports:
+      - "5001:8080"
+    depends_on:
+      - sqlserver
+      - rabbitmq
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: src/NotificationService/NotificationService.Api/Dockerfile
+    container_name: notification_service
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=DocumentApprovalDB;User Id=sa;Password=YourStrong@Passw0rd123;TrustServerCertificate=True;"
+      RabbitMQ__HostName: "rabbitmq"
+      RabbitMQ__Port: "5672"
+      RabbitMQ__UserName: "admin"
+      RabbitMQ__Password: "RabbitStrong@123"
+      RabbitMQ__ExchangeName: "document.events"
+      RabbitMQ__QueueName: "notification.document.queue"
+    ports:
+      - "5002:8080"
+    depends_on:
+      - sqlserver
+      - rabbitmq
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: src/ApiGateway/Dockerfile
+    container_name: api_gateway
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ReverseProxy__Clusters__document-cluster__Destinations__document-service__Address: "http://document-service:8080"
+      ReverseProxy__Clusters__notification-cluster__Destinations__notification-service__Address: "http://notification-service:8080"
+    ports:
+      - "5000:8080"
+    depends_on:
+      - document-service
+      - notification-service
+    restart: unless-stopped
 
 volumes:
   sql_data:
   rabbit_data:
-
-networks:
-  document_network:
-    driver: bridge
