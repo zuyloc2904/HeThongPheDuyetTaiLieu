@@ -1,83 +1,15 @@
-# HeThongPheDuyetTaiLieu
+# Hệ Thống Phê Duyệt Tài Liệu (Microservices)
 
-# Document Approval System
+Hệ thống quản lý và phê duyệt tài liệu theo kiến trúc Microservices sử dụng **.NET 10**, **SQL Server**, **RabbitMQ**, **SignalR**, và **YARP API Gateway**, đóng gói hoàn chỉnh bằng **Docker Compose**.
 
-Hệ thống phê duyệt tài liệu phân tán.
-# Tuần 1 - Khởi tạo hệ thống
+## 1. Kiến trúc hệ thống
+- **API Gateway (`localhost:5000`)**: Sử dụng YARP định tuyến tập trung cho REST API và WebSocket (SignalR).
+- **Document Service (`localhost:5001`)**: Quản lý tài liệu (Draft, Submitted, Approved, Rejected), xác thực JWT và phát sự kiện lên RabbitMQ.
+- **Notification Service (`localhost:5002`)**: Lắng nghe sự kiện từ RabbitMQ (Exchange `document.events`), lưu DB và đẩy thông báo real-time qua SignalR.
+- **RabbitMQ Management (`localhost:15672`)**: Tài khoản `admin` / `RabbitStrong@123`.
+- **SQL Server (`localhost:1433`)**: Lưu trữ dữ liệu tài liệu và thông báo.
+- **Web Client**: Giao diện HTML/JS tương tác qua cổng Gateway `5000`.
 
-## Công nghệ sử dụng
-
-- C# / .NET 10
-- ASP.NET Core Minimal API
-- SQL Server
-- Entity Framework Core
-- RabbitMQ
-- Docker / Docker Compose
-
-## Kiến trúc
-
-- DocumentService.Api: xử lý tài liệu và workflow
-- DocumentService.Core: models và logic lõi
-- DocumentService.Infrastructure: database và hạ tầng
-- NotificationService.Worker: xử lý thông báo
-
-## Database
-
-- Documents
-- ApprovalHistories
-- Notifications
-
-## Khởi chạy hạ tầng
-
+## 2. Cách khởi chạy nhanh (Docker Compose)
 ```bash
-docker compose up -d
-```
-
-## Kiểm tra
-
-```bash
-docker compose ps
-```
-
-# Tuần 2 - Tạo tài liệu API CRUD
-
-## Chức năng
-
-- Tạo tài liệu
-- Xem danh sách tài liệu
-- Xem chi tiết tài liệu
-- Cập nhật tài liệu Draft
-- Xóa tài liệu Draft
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | /documents | Create document |
-| GET | /documents | Get all documents |
-| GET | /documents/{id} | Get document by ID |
-| PUT | /documents/{id} | Update document |
-| DELETE | /documents/{id} | Delete document |
-
-## Database
-
-SQL Server - DocumentApprovalDB
-
-- Documents
-- ApprovalHistories
-- Notifications
-
-## Run application
-
-```bash
-dotnet run --project src/DocumentService/DocumentService.Api
-```
-
-## Test
-
-Swagger UI: /swagger
-# Tuần 3 Sửa database và thêm DTOs
-
-# Tuần 4 Quy trình phê duyệt tài liệu
-
-# Tuần 5 xây dựng độc lập Notification Service
+docker-compose up -d --build
