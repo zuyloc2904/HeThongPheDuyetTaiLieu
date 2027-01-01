@@ -4,266 +4,545 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hệ Thống Phê Duyệt Tài Liệu</title>
+  <!-- Thư viện SignalR Client -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
   <style>
-    :root { --primary: #2563eb; --bg: #f8fafc; --card: #ffffff; --border: #e2e8f0; }
-    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #1e293b; }
+    * { box-sizing: border-box; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; padding: 20px; background: #f1f5f9; color: #1e293b; }
     .container { max-width: 1200px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; background: var(--card); padding: 16px 24px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 20px; }
-    .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
-    .card { background: var(--card); padding: 20px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
-    h2 { margin-top: 0; font-size: 1.15rem; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+
+    header {
+      background: #ffffff;
+      padding: 16px 24px;
+      border-radius: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 20px; color: #0f172a; }
+    .header-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+    .badge {
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .badge-off { background: #fee2e2; color: #b91c1c; }
+    .badge-on  { background: #dcfce7; color: #15803d; }
+    .badge-user { background: #e0f2fe; color: #0369a1; }
+
+    .card {
+      background: #ffffff;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+      margin-bottom: 20px;
+    }
+    .card h2 {
+      margin: 0 0 16px 0;
+      font-size: 16px;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .form-group { margin-bottom: 12px; }
-    label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 4px; }
-    input, textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box; }
-    button { background: var(--primary); color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #475569; }
+    input, textarea, select {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+    }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: #2563eb; }
+
+    button {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: #2563eb;
+      transition: opacity 0.15s;
+    }
     button:hover { opacity: 0.9; }
-    button.btn-success { background: #16a34a; }
-    button.btn-danger { background: #dc2626; }
-    button.btn-warning { background: #d97706; }
-    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
-    .badge { padding: 3px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; }
-    .Draft { background: #e2e8f0; color: #475569; }
-    .Submitted { background: #fef3c7; color: #b45309; }
-    .Approved { background: #dcfce7; color: #15803d; }
-    .Rejected { background: #fee2e2; color: #b91c1c; }
-    .notif-item { padding: 10px; border-left: 4px solid var(--primary); background: #f1f5f9; border-radius: 4px; margin-bottom: 10px; font-size: 0.875rem; }
-    .notif-item.unread { background: #eff6ff; font-weight: 500; }
-    .notif-time { font-size: 0.75rem; color: #64748b; margin-top: 4px; }
-    #signalr-status { font-size: 0.8rem; padding: 4px 10px; border-radius: 20px; background: #fee2e2; color: #991b1b; }
-    #signalr-status.connected { background: #dcfce7; color: #166534; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-gray { background: #64748b; }
+    .btn-warning { background: #d97706; }
+    .btn-success { background: #16a34a; }
+    .btn-danger { background: #dc2626; }
+    .btn-dark { background: #334155; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
+    th { font-size: 13px; color: #475569; background: #f8fafc; }
+
+    .status {
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-block;
+    }
+    .status-Draft     { background: #e2e8f0; color: #334155; }
+    .status-Submitted { background: #fef3c7; color: #b45309; }
+    .status-Approved  { background: #dcfce7; color: #15803d; }
+    .status-Rejected  { background: #fee2e2; color: #b91c1c; }
+
+    .notif-item {
+      padding: 10px 12px;
+      border-left: 4px solid #2563eb;
+      background: #f8fafc;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+    .notif-time { font-size: 11px; color: #64748b; margin-top: 4px; }
+    .hint { font-size: 12px; color: #64748b; margin-top: 12px; line-height: 1.5; }
   </style>
 </head>
 <body>
-<div class="container">
-  <header>
-    <div>
-      <strong style="font-size: 1.25rem;">📄 Hệ Thống Phê Duyệt Tài Liệu</strong>
+  <div class="container">
+    <header>
+      <h1>📄 Hệ Thống Phê Duyệt Tài Liệu</h1>
+      <div class="header-right">
+        <span id="signalrStatus" class="badge badge-off">SignalR: Chưa kết nối</span>
+        <span id="userInfoBadge" class="badge badge-user" style="display:none;"></span>
+        <button id="btnLogout" class="btn-danger btn-sm" style="display:none;" onclick="logout()">Đăng xuất</button>
+      </div>
+    </header>
+
+    <!-- KHỐI ĐĂNG NHẬP -->
+    <div id="loginBox" class="card" style="max-width: 420px; margin: 40px auto;">
+      <h2>🔐 Đăng nhập hệ thống</h2>
+      <div class="form-group">
+        <label for="loginUser">Tài khoản</label>
+        <input type="text" id="loginUser"  />
+      </div>
+      <div class="form-group">
+        <label for="loginPass">Mật khẩu</label>
+        <input type="password" id="loginPass"  />
+      </div>
+      <button style="width:100%; padding:10px;" onclick="login()">Đăng nhập</button>
     </div>
-    <div style="display: flex; gap: 12px; align-items: center;">
-      <span id="signalr-status">SignalR: Chưa kết nối</span>
+
+    <!-- GIAO DIỆN CHÍNH SAU KHI ĐĂNG NHẬP -->
+    <div id="mainApp" class="grid" style="display:none;">
       <div>
-        <label style="display:inline; margin-right: 6px;">Tài khoản hiện tại:</label>
-        <select id="currentUser" style="width: 160px; display: inline-block;" onchange="switchUser()">
-          <option value="nhanvien01">nhanvien01 (Người tạo)</option>
-          <option value="quanly01">quanly01 (Người duyệt)</option>
-        </select>
-      </div>
-    </div>
-  </header>
-
-  <div class="grid">
-    <!-- CỘT TRÁI: QUẢN LÝ TÀI LIỆU -->
-    <div>
-      <div class="card" style="margin-bottom: 20px;">
-        <h2>➕ Tạo tài liệu mới</h2>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-          <div class="form-group">
-            <label>Tiêu đề tài liệu</label>
-            <input type="text" id="docTitle" placeholder="VD: Đề xuất mua sắm thiết bị Q4" />
+        <!-- FORM TẠO TÀI LIỆU (Chỉ hiện nếu có quyền doc.create) -->
+        <div id="createDocCard" class="card">
+          <h2>➕ Tạo tài liệu mới</h2>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="docTitle">Tiêu đề tài liệu</label>
+              <input type="text" id="docTitle" placeholder="Nhập tiêu đề..." />
+            </div>
+            <div class="form-group">
+              <label for="docApprover">Người phê duyệt (Approver)</label>
+              <select id="docApprover">
+                <option value="">-- Đang tải danh sách quản lý... --</option>
+              </select>
+            </div>
           </div>
           <div class="form-group">
-            <label>Người phê duyệt (Approver)</label>
-            <input type="text" id="docApprover" value="quanly01" />
+            <label for="docContent">Nội dung tóm tắt</label>
+            <textarea id="docContent" rows="3" placeholder="Nhập nội dung tài liệu..."></textarea>
+          </div>
+          <button onclick="createDocument()">Lưu bản nháp</button>
+        </div>
+
+        <!-- DANH SÁCH TÀI LIỆU -->
+        <div class="card">
+          <h2>
+            <span>📋 Danh sách tài liệu</span>
+            <button class="btn-gray btn-sm" onclick="loadDocuments()">Làm mới</button>
+          </h2>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tiêu đề</th>
+                  <th>Người tạo</th>
+                  <th>Người duyệt</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="docTableBody">
+                <tr><td colspan="5" style="text-align:center; color:#64748b;">Chưa có dữ liệu</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
-        <div class="form-group">
-          <label>Nội dung tóm tắt</label>
-          <textarea id="docContent" rows="2" placeholder="Nhập nội dung chi tiết..."></textarea>
-        </div>
-        <button onclick="createDocument()">Lưu bản nháp (Draft)</button>
       </div>
 
+      <!-- CỘT THÔNG BÁO REAL-TIME -->
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h2 style="border:none; margin:0;">📋 Danh sách tài liệu</h2>
-          <button onclick="loadDocuments()" style="background:#64748b; padding:5px 10px; font-size:0.8rem;">Làm mới</button>
+        <h2>
+          <span>🔔 Thông báo (<span id="notifUserLabel"></span>)</span>
+          <button class="btn-gray btn-sm" onclick="loadNotifications()">Tải lại</button>
+        </h2>
+        <div id="notifList">
+          <div style="color:#64748b; font-size:13px;">Chưa có thông báo nào.</div>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Tiêu đề</th>
-              <th>Người tạo</th>
-              <th>Người duyệt</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody id="docTableBody"></tbody>
-        </table>
       </div>
-    </div>
-
-    <!-- CỘT PHẢI: THÔNG BÁO REAL-TIME -->
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 12px;">
-        <h2 style="border:none; margin:0; padding:0;">🔔 Thông báo (<span id="notifUserLabel">nhanvien01</span>)</h2>
-        <button onclick="loadNotifications()" style="background:#64748b; padding:4px 8px; font-size:0.75rem;">Tải lại</button>
-      </div>
-      <div id="notifList" style="max-height: 550px; overflow-y: auto;"></div>
     </div>
   </div>
-</div>
 
-<script>
-const DOC_API = "http://localhost:5000";
-const NOTIF_API = "http://localhost:5000";
-  let connection = null;
+  <script>
+    const API_BASE = "http://localhost:5000";
+    let connection = null;
 
-  function getUser() {
-    return document.getElementById("currentUser").value;
-  }
+    function getUser() {
+      return localStorage.getItem("username") || "";
+    }
 
-  async function initSignalR() {
-    connection = new signalR.HubConnectionBuilder()
-      .withUrl(`${NOTIF_API}/hubs/notifications`)
-      .withAutomaticReconnect()
-      .build();
+    function getRole() {
+      return localStorage.getItem("role") || "";
+    }
 
-    // Lắng nghe sự kiện từ NotificationHub đẩy xuống
-    connection.on("ReceiveNotification", (notif) => {
-      const current = getUser();
-      if (!notif.recipient || notif.recipient.toLowerCase() === current.toLowerCase()) {
-        loadNotifications();
-        loadDocuments();
+    function authHeaders() {
+      return {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${localStorage.getItem("token")}`
+      };
+    }
+
+    function hasPermission(perm) {
+      const perms = JSON.parse(localStorage.getItem("permissions") || "[]");
+      return perms.includes(perm);
+    }
+
+    async function login() {
+      const username = document.getElementById("loginUser").value.trim();
+      const password = document.getElementById("loginPass").value;
+      if (!username || !password) {
+        return alert("Vui lòng nhập đầy đủ tài khoản và mật khẩu!");
       }
-    });
 
-    try {
-      await connection.start();
-      const statusEl = document.getElementById("signalr-status");
-      statusEl.textContent = "SignalR: Đã kết nối";
-      statusEl.classList.add("connected");
-      await joinUserGroup();
-    } catch (err) {
-      console.error("SignalR error:", err);
-    }
-  }
-
-  async function joinUserGroup() {
-    if (connection && connection.state === signalR.HubConnectionState.Connected) {
       try {
-        await connection.invoke("JoinGroup", getUser());
-      } catch (_) {}
+        const res = await fetch(`${API_BASE}/auth/login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+
+        if (!res.ok) {
+          return alert("Sai tài khoản hoặc mật khẩu!");
+        }
+
+        const data = await res.json();
+        localStorage.setItem("token", data.accessToken);
+        localStorage.setItem("username", data.username);
+        localStorage.setItem("role", data.role);
+        localStorage.setItem("permissions", JSON.stringify(data.permissions));
+
+        showApp();
+      } catch (err) {
+        alert("Không thể kết nối tới ApiGateway (http://localhost:5000). Hãy kiểm tra Backend đang chạy!");
+        console.error(err);
+      }
     }
-  }
 
-  async function switchUser() {
-    document.getElementById("notifUserLabel").textContent = getUser();
-    await joinUserGroup();
-    await loadNotifications();
-    await loadDocuments();
-  }
+    function logout() {
+      localStorage.clear();
+      if (connection) {
+        connection.stop();
+        connection = null;
+      }
+      setSignalRStatus(false);
+      document.getElementById("mainApp").style.display = "none";
+      document.getElementById("loginBox").style.display = "block";
+      document.getElementById("userInfoBadge").style.display = "none";
+      document.getElementById("btnLogout").style.display = "none";
+    }
 
-  async function createDocument() {
-    const title = document.getElementById("docTitle").value.trim();
-    const content = document.getElementById("docContent").value.trim();
-    const approver = document.getElementById("docApprover").value.trim();
-    if (!title) return alert("Vui lòng nhập tiêu đề tài liệu!");
+    function showApp() {
+      document.getElementById("loginBox").style.display = "none";
+      document.getElementById("mainApp").style.display = "grid";
 
-    const res = await fetch(`${DOC_API}/documents`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, content, createdBy: getUser(), approver })
-    });
+      const userBadge = document.getElementById("userInfoBadge");
+      userBadge.textContent = `${getUser()} (${getRole()})`;
+      userBadge.style.display = "inline-block";
+      document.getElementById("btnLogout").style.display = "inline-block";
+      document.getElementById("notifUserLabel").textContent = getUser();
 
-    if (res.ok) {
+      // Ẩn/hiện form Tạo tài liệu theo quyền
+      const canCreate = hasPermission("doc.create");
+      document.getElementById("createDocCard").style.display = canCreate ? "block" : "none";
+      if (canCreate) {
+        loadApprovers();
+      }
+
+      loadDocuments();
+      loadNotifications();
+      initSignalR();
+    }
+
+    async function loadApprovers() {
+      const select = document.getElementById("docApprover");
+      if (!select) return;
+
+      try {
+        const res = await fetch(`${API_BASE}/users/approvers`, {
+          headers: authHeaders()
+        });
+        if (!res.ok) throw new Error("Không tải được danh sách quản lý");
+
+        const approvers = await res.json();
+        if (!approvers || approvers.length === 0) {
+          select.innerHTML = `<option value="">Không có tài khoản Quản lý</option>`;
+          return;
+        }
+
+        select.innerHTML = approvers
+          .map(u => `<option value="${escapeHtml(u.username)}">${escapeHtml(u.username)} (Quản lý)</option>`)
+          .join("");
+      } catch (err) {
+        console.warn("Load approvers error:", err);
+        select.innerHTML = `<option value="quanly01">quanly01 (Quản lý)</option>`;
+      }
+    }
+
+    function setSignalRStatus(connected) {
+      const el = document.getElementById("signalrStatus");
+      if (connected) {
+        el.textContent = "SignalR: Đã kết nối";
+        el.className = "badge badge-on";
+      } else {
+        el.textContent = "SignalR: Chưa kết nối";
+        el.className = "badge badge-off";
+      }
+    }
+
+    async function initSignalR() {
+      if (connection) {
+        try { await connection.stop(); } catch (_) {}
+      }
+
+      connection = new signalR.HubConnectionBuilder()
+        .withUrl(`${API_BASE}/hubs/notifications`)
+        .withAutomaticReconnect()
+        .build();
+
+      connection.on("ReceiveNotification", (notif) => {
+        if (!notif || !notif.recipient || notif.recipient.toLowerCase() === getUser().toLowerCase()) {
+          loadNotifications();
+          loadDocuments();
+        }
+      });
+
+      connection.onreconnected(() => setSignalRStatus(true));
+      connection.onclose(() => setSignalRStatus(false));
+
+      try {
+        await connection.start();
+        setSignalRStatus(true);
+      } catch (err) {
+        setSignalRStatus(false);
+        console.warn("SignalR connect failed:", err);
+      }
+    }
+
+    async function loadDocuments() {
+      const tbody = document.getElementById("docTableBody");
+      try {
+        const res = await fetch(`${API_BASE}/documents`, {
+          headers: authHeaders()
+        });
+        if (res.status === 401) return logout();
+        if (!res.ok) throw new Error("Lỗi tải danh sách tài liệu");
+
+        const docs = await res.json();
+        if (!docs || docs.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#64748b;">Không có tài liệu nào</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = docs.map(d => {
+          let actions = "";
+          if (d.status === "Draft" && hasPermission("doc.submit")) {
+            actions += `<button class="btn-warning btn-sm" onclick="submitDoc('${d.id}')">Gửi duyệt</button> `;
+          }
+          if (d.status === "Submitted" && hasPermission("doc.approve")) {
+            actions += `<button class="btn-success btn-sm" onclick="approveDoc('${d.id}')">Duyệt</button> `;
+          }
+          if (d.status === "Submitted" && hasPermission("doc.reject")) {
+            actions += `<button class="btn-danger btn-sm" onclick="rejectDoc('${d.id}')">Từ chối</button> `;
+          }
+          if (d.status === "Draft" && hasPermission("doc.delete")) {
+            actions += `<button class="btn-dark btn-sm" onclick="deleteDoc('${d.id}')">Xóa</button>`;
+          }
+          if (d.status === "Approved" && hasPermission("doc.delete")) {
+            actions += `<button class="btn-dark btn-sm" onclick="deleteDoc('${d.id}')">Xóa</button>`;
+          }
+          if (d.status === "Rejected" && hasPermission("doc.delete")) {
+            actions += `<button class="btn-dark btn-sm" onclick="deleteDoc('${d.id}')">Xóa</button>`;
+          }
+          if (d.status === "Submitted" && hasPermission("doc.delete")) {
+            actions += `<button class="btn-dark btn-sm" onclick="deleteDoc('${d.id}')">Xóa</button>`;
+          }
+
+          return `
+            <tr>
+              <td><strong>${escapeHtml(d.title)}</strong></td>
+              <td>${escapeHtml(d.createdBy)}</td>
+              <td>${escapeHtml(d.approver || "-")}</td>
+              <td><span class="status status-${d.status}">${d.status}</span></td>
+              <td>${actions || "-"}</td>
+            </tr>
+          `;
+        }).join("");
+      } catch (err) {
+        console.error(err);
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:#dc2626;">Không tải được dữ liệu</td></tr>`;
+      }
+    }
+
+    async function createDocument() {
+      const title = document.getElementById("docTitle").value.trim();
+      const approver = document.getElementById("docApprover").value.trim();
+      const content = document.getElementById("docContent").value.trim();
+
+      if (!title) return alert("Vui lòng nhập tiêu đề tài liệu!");
+      if (!approver) return alert("Vui lòng chọn người phê duyệt (Quản lý)!");
+
+      const res = await fetch(`${API_BASE}/documents`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          title,
+          content,
+          createdBy: getUser(),
+          approver
+        })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.message || "Tạo tài liệu thất bại (kiểm tra quyền doc.create)!");
+      }
+
       document.getElementById("docTitle").value = "";
       document.getElementById("docContent").value = "";
       loadDocuments();
-    } else {
-      const err = await res.json();
-      alert(err.message || "Lỗi tạo tài liệu");
     }
-  }
 
-  async function submitDoc(id) {
-    const res = await fetch(`${DOC_API}/documents/${id}/submit`, { method: "POST" });
-    if (res.ok) {
-      loadDocuments();
-    } else {
-      const err = await res.json();
-      alert(err.message);
-    }
-  }
-
-  async function approveDoc(id) {
-    const comment = prompt("Nhập ghi chú phê duyệt (không bắt buộc):", "Đồng ý phê duyệt");
-    if (comment === null) return;
-    const res = await fetch(`${DOC_API}/documents/${id}/approve`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ actor: getUser(), comment })
-    });
-    if (res.ok) loadDocuments();
-    else alert((await res.json()).message);
-  }
-
-  async function rejectDoc(id) {
-    const reason = prompt("Nhập lý do từ chối (bắt buộc):");
-    if (!reason) return;
-    const res = await fetch(`${DOC_API}/documents/${id}/reject`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ actor: getUser(), comment: reason })
-    });
-    if (res.ok) loadDocuments();
-    else alert((await res.json()).message);
-  }
-
-  async function loadDocuments() {
-    const res = await fetch(`${DOC_API}/documents`);
-    const docs = await res.json();
-    const user = getUser();
-    const tbody = document.getElementById("docTableBody");
-    tbody.innerHTML = docs.map(d => {
-      let actions = "";
-      if (d.status === "Draft" && d.createdBy === user) {
-        actions = `<button class="btn-warning" onclick="submitDoc('${d.id}')">Trình duyệt</button>`;
-      } else if (d.status === "Submitted" && d.approver === user) {
-        actions = `
-          <button class="btn-success" onclick="approveDoc('${d.id}')">Duyệt</button>
-          <button class="btn-danger" onclick="rejectDoc('${d.id}')">Từ chối</button>
-        `;
+    async function submitDoc(id) {
+      const res = await fetch(`${API_BASE}/documents/${id}/submit`, {
+        method: "POST",
+        headers: authHeaders()
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.message || "Gửi duyệt thất bại!");
       }
-      return `
-        <tr>
-          <td><strong>${d.title}</strong><br><small style="color:#64748b">${d.content || ""}</small></td>
-          <td>${d.createdBy}</td>
-          <td>${d.approver || "-"}</td>
-          <td><span class="badge ${d.status}">${d.status}</span></td>
-          <td>${actions || "-"}</td>
-        </tr>
-      `;
-    }).join("");
-  }
-
-  async function loadNotifications() {
-    const res = await fetch(`${NOTIF_API}/notifications?recipient=${encodeURIComponent(getUser())}`);
-    const list = await res.json();
-    const container = document.getElementById("notifList");
-    if (!list.length) {
-      container.innerHTML = `<p style="color:#64748b; font-size:0.875rem;">Chưa có thông báo nào.</p>`;
-      return;
+      loadDocuments();
     }
-    container.innerHTML = list.map(n => `
-      <div class="notif-item ${n.isRead ? "" : "unread"}" onclick="markRead('${n.id}')">
-        <div>${n.message || n.title || "Thông báo mới"}</div>
-        <div class="notif-time">${new Date(n.createdAt).toLocaleString("vi-VN")} ${n.isRead ? "(Đã đọc)" : "• Nhấn để đánh dấu đã đọc"}</div>
-      </div>
-    `).join("");
-  }
 
-  async function markRead(id) {
-    await fetch(`${NOTIF_API}/notifications/${id}/read`, { method: "POST" });
-    loadNotifications();
-  }
+    async function approveDoc(id) {
+      const comment = prompt("Ghi chú phê duyệt (có thể để trống):", "Đồng ý phê duyệt");
+      if (comment === null) return;
 
-  // Khởi chạy ban đầu
-  loadDocuments();
-  loadNotifications();
-  initSignalR();
-</script>
+      const res = await fetch(`${API_BASE}/documents/${id}/approve`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ actor: getUser(), comment })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.message || "Phê duyệt thất bại!");
+      }
+      loadDocuments();
+    }
+
+    async function rejectDoc(id) {
+      const comment = prompt("Nhập lý do từ chối (bắt buộc):");
+      if (!comment || !comment.trim()) return alert("Cần nhập lý do từ chối!");
+
+      const res = await fetch(`${API_BASE}/documents/${id}/reject`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ actor: getUser(), comment: comment.trim() })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.message || "Từ chối thất bại!");
+      }
+      loadDocuments();
+    }
+
+    async function deleteDoc(id) {
+      if (!confirm("Bạn chắc chắn muốn xóa bản nháp này?")) return;
+
+      const res = await fetch(`${API_BASE}/documents/${id}`, {
+        method: "DELETE",
+        headers: authHeaders()
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.message || "Xóa tài liệu thất bại!");
+      }
+      loadDocuments();
+    }
+
+    async function loadNotifications() {
+      const container = document.getElementById("notifList");
+      try {
+        const res = await fetch(`${API_BASE}/notifications?recipient=${encodeURIComponent(getUser())}`);
+        if (!res.ok) throw new Error("Không tải được thông báo");
+        const list = await res.json();
+
+        if (!list || list.length === 0) {
+          container.innerHTML = `<div style="color:#64748b; font-size:13px;">Chưa có thông báo nào.</div>`;
+          return;
+        }
+
+        container.innerHTML = list.map(n => `
+          <div class="notif-item">
+            <div>${escapeHtml(n.message || n.title || JSON.stringify(n))}</div>
+            <div class="notif-time">${n.createdAt ? new Date(n.createdAt).toLocaleString("vi-VN") : ""}</div>
+          </div>
+        `).join("");
+      } catch (err) {
+        console.warn("Load notifications error:", err);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Tự động giữ đăng nhập nếu đã có token
+    if (localStorage.getItem("token")) {
+      showApp();
+    }
+  </script>
 </body>
 </html>

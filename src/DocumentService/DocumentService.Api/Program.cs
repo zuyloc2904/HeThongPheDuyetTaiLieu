@@ -5,6 +5,10 @@ using DocumentService.Core.Models;
 using DocumentService.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using RabbitMQ.Client;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,7 +22,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // Đăng ký RabbitMQ Publisher
 builder.Services.AddSingleton<DocumentEventPublisher>();
 
-// Bật CORS cho Web Client tuần 5
+// Bật CORS cho Web Client
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowClient", policy =>
@@ -33,7 +37,41 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddOpenApi();
 
+// Cấu hình JWT Authentication
+var jwtSection = builder.Configuration.GetSection("Jwt");
+var jwtKey = jwtSection["Key"]!;
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSection["Issuer"],
+            ValidAudience = jwtSection["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+        };
+    });
+
+// Cấu hình Authorization Policies theo từng quyền (permission)
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("doc.create",  p => p.RequireClaim("permission", "doc.create"));
+    options.AddPolicy("doc.submit",  p => p.RequireClaim("permission", "doc.submit"));
+    options.AddPolicy("doc.approve", p => p.RequireClaim("permission", "doc.approve"));
+    options.AddPolicy("doc.reject",  p => p.RequireClaim("permission", "doc.reject"));
+    options.AddPolicy("doc.delete",  p => p.RequireClaim("permission", "doc.delete"));
+});
+
 var app = builder.Build();
+
+// Middleware (Phải đúng thứ tự: CORS -> Authentication -> Authorization)
+app.UseCors("AllowClient");
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Swagger UI
 if (app.Environment.IsDevelopment())
@@ -41,6 +79,74 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
+
+// Danh sách tài khoản mẫu và quyền riêng biệt
+// admin: xem tất cả, duyệt, từ chối, xóa
+// quanly01: xem tài liệu được giao, duyệt, từ chối
+// nhanvien01: xem tài liệu của mình, tạo, trình duyệt
+var users = new List<(string Username, string Password, string Role, string[] Permissions)>
+{
+    ("admin", "123456", "Admin", new[] {
+        "doc.view_all", "doc.approve", "doc.reject", "doc.delete"
+    }),
+    ("nhanvien01", "123456", "Employee", new[] {
+        "doc.view_own", "doc.create", "doc.submit"
+    }),
+    ("quanly01", "123456", "Manager", new[] {
+        "doc.view_assigned", "doc.approve", "doc.reject"
+    })
+};
+
+// LOGIN (JWT)
+app.MapPost("/auth/login", (LoginRequest req, IConfiguration config) =>
+{
+    var user = users.FirstOrDefault(u =>
+        u.Username.Equals(req.Username, StringComparison.OrdinalIgnoreCase) &&
+        u.Password == req.Password);
+
+    if (user.Username is null)
+        return Results.Json(new { message = "Sai tài khoản hoặc mật khẩu!" }, statusCode: 401);
+
+    var claims = new List<Claim>
+    {
+        new(ClaimTypes.Name, user.Username),
+        new(ClaimTypes.Role, user.Role)
+    };
+    foreach (var perm in user.Permissions)
+    {
+        claims.Add(new Claim("permission", perm));
+    }
+
+    var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config["Jwt:Key"]!));
+    var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+    var token = new JwtSecurityToken(
+        issuer: config["Jwt:Issuer"],
+        audience: config["Jwt:Audience"],
+        claims: claims,
+        expires: DateTime.UtcNow.AddHours(2),
+        signingCredentials: creds
+    );
+
+    return Results.Ok(new
+    {
+        accessToken = new JwtSecurityTokenHandler().WriteToken(token),
+        username = user.Username,
+        role = user.Role,
+        permissions = user.Permissions
+    });
+});
+
+// LẤY DANH SÁCH NGƯỜI DUYỆT (CHỈ MANAGER)
+app.MapGet("/users/approvers", () =>
+{
+    var approvers = users
+        .Where(u => u.Role == "Manager")
+        .Select(u => new { username = u.Username, role = u.Role })
+        .ToList();
+
+    return Results.Ok(approvers);
+}).RequireAuthorization();
 
 // Trang chủ
 app.MapGet("/", () =>
@@ -82,7 +188,7 @@ app.MapGet("/health/db", async (AppDbContext db) =>
     return Results.Problem("Cannot connect to SQL Server");
 });
 
-// CREATE DOCUMENT
+// CREATE DOCUMENT (Chỉ tài khoản có quyền doc.create - nhanvien01)
 app.MapPost("/documents", async (
     CreateDocumentRequest request,
     AppDbContext db) =>
@@ -107,13 +213,27 @@ app.MapPost("/documents", async (
         return Results.BadRequest(new { message = "CreatedBy cannot exceed 100 characters" });
     }
 
+    if (string.IsNullOrWhiteSpace(request.Approver))
+    {
+        return Results.BadRequest(new { message = "Vui lòng chọn người phê duyệt (Quản lý)!" });
+    }
+
+    var isManager = users.Any(u =>
+        u.Role == "Manager" &&
+        u.Username.Equals(request.Approver.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    if (!isManager)
+    {
+        return Results.BadRequest(new { message = "Người phê duyệt bắt buộc phải là tài khoản Quản lý (Manager)!" });
+    }
+
     var document = new Document
     {
         Id = Guid.NewGuid(),
         Title = request.Title.Trim(),
         Content = request.Content,
         CreatedBy = request.CreatedBy.Trim(),
-        Approver = request.Approver?.Trim(),
+        Approver = request.Approver.Trim(),
         Status = "Draft",
         CreatedAt = DateTime.UtcNow,
         UpdatedAt = DateTime.UtcNow
@@ -123,18 +243,34 @@ app.MapPost("/documents", async (
     await db.SaveChangesAsync();
 
     return Results.Created($"/documents/{document.Id}", document);
-});
+}).RequireAuthorization("doc.create");
 
-// READ ALL DOCUMENTS
-app.MapGet("/documents", async (AppDbContext db) =>
+// READ DOCUMENTS (Lọc theo quyền của user đăng nhập)
+app.MapGet("/documents", async (ClaimsPrincipal user, AppDbContext db) =>
 {
-    var documents = await db.Documents
-        .AsNoTracking()
+    var username = user.Identity?.Name ?? "";
+    var hasViewAll = user.HasClaim("permission", "doc.view_all");
+    var hasViewAssigned = user.HasClaim("permission", "doc.view_assigned");
+
+    var query = db.Documents.AsNoTracking().AsQueryable();
+
+    if (hasViewAssigned && !hasViewAll)
+    {
+        // quanly01 chỉ xem tài liệu được giao duyệt
+        query = query.Where(d => d.Approver == username);
+    }
+    else if (!hasViewAll)
+    {
+        // nhanvien01 chỉ xem tài liệu do mình tạo
+        query = query.Where(d => d.CreatedBy == username);
+    }
+
+    var documents = await query
         .OrderByDescending(x => x.CreatedAt)
         .ToListAsync();
 
     return Results.Ok(documents);
-});
+}).RequireAuthorization();
 
 // READ DOCUMENT BY ID
 app.MapGet("/documents/{id:guid}", async (
@@ -151,7 +287,7 @@ app.MapGet("/documents/{id:guid}", async (
     }
 
     return Results.Ok(document);
-});
+}).RequireAuthorization();
 
 // UPDATE DOCUMENT
 app.MapPut("/documents/{id:guid}", async (
@@ -181,17 +317,31 @@ app.MapPut("/documents/{id:guid}", async (
         return Results.BadRequest(new { message = "Title cannot exceed 200 characters" });
     }
 
+    if (string.IsNullOrWhiteSpace(request.Approver))
+    {
+        return Results.BadRequest(new { message = "Vui lòng chọn người phê duyệt (Quản lý)!" });
+    }
+
+    var isManager = users.Any(u =>
+        u.Role == "Manager" &&
+        u.Username.Equals(request.Approver.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    if (!isManager)
+    {
+        return Results.BadRequest(new { message = "Người phê duyệt bắt buộc phải là tài khoản Quản lý (Manager)!" });
+    }
+
     document.Title = request.Title.Trim();
     document.Content = request.Content;
-    document.Approver = request.Approver?.Trim();
+    document.Approver = request.Approver.Trim();
     document.UpdatedAt = DateTime.UtcNow;
 
     await db.SaveChangesAsync();
 
     return Results.Ok(document);
-});
+}).RequireAuthorization("doc.create");
 
-// DELETE DOCUMENT
+// DELETE DOCUMENT (Admin xóa được ở mọi trạng thái)
 app.MapDelete("/documents/{id:guid}", async (
     Guid id,
     AppDbContext db) =>
@@ -203,26 +353,30 @@ app.MapDelete("/documents/{id:guid}", async (
         return Results.NotFound(new { message = "Document not found" });
     }
 
-    if (document.Status != "Draft")
+    // Xóa các bản ghi liên quan trước để tránh lỗi khóa ngoại (Foreign Key)
+    var histories = await db.ApprovalHistories
+        .Where(x => x.DocumentId == id)
+        .ToListAsync();
+    if (histories.Count > 0)
     {
-        return Results.Conflict(new { message = "Only Draft documents can be deleted" });
+        db.ApprovalHistories.RemoveRange(histories);
     }
 
-    var hasHistory = await db.ApprovalHistories.AnyAsync(x => x.DocumentId == id);
-    var hasNotifications = await db.Notifications.AnyAsync(x => x.DocumentId == id);
-
-    if (hasHistory || hasNotifications)
+    var notifications = await db.Notifications
+        .Where(x => x.DocumentId == id)
+        .ToListAsync();
+    if (notifications.Count > 0)
     {
-        return Results.Conflict(new { message = "Document has related records and cannot be deleted" });
+        db.Notifications.RemoveRange(notifications);
     }
 
     db.Documents.Remove(document);
     await db.SaveChangesAsync();
 
     return Results.NoContent();
-});
+}).RequireAuthorization("doc.delete");
 
-// SUBMIT DOCUMENT FOR APPROVAL
+// SUBMIT DOCUMENT FOR APPROVAL (Chỉ tài khoản có quyền doc.submit - nhanvien01)
 app.MapPost("/documents/{id:guid}/submit", async (
     Guid id,
     AppDbContext db,
@@ -282,12 +436,13 @@ app.MapPost("/documents/{id:guid}/submit", async (
         status = document.Status,
         approver = document.Approver
     });
-});
+}).RequireAuthorization("doc.submit");
 
-// APPROVE DOCUMENT
+// APPROVE DOCUMENT (Admin hoặc Manager được giao duyệt)
 app.MapPost("/documents/{id:guid}/approve", async (
     Guid id,
     ApprovalActionRequest request,
+    HttpContext context,
     AppDbContext db,
     DocumentEventPublisher publisher) =>
 {
@@ -308,7 +463,8 @@ app.MapPost("/documents/{id:guid}/approve", async (
         return Results.BadRequest(new { message = "Actor is required" });
     }
 
-    if (!string.Equals(
+    var isAdmin = context.User.IsInRole("Admin");
+    if (!isAdmin && !string.Equals(
         document.Approver?.Trim(),
         request.Actor.Trim(),
         StringComparison.OrdinalIgnoreCase))
@@ -361,12 +517,13 @@ app.MapPost("/documents/{id:guid}/approve", async (
         status = document.Status,
         approvedBy = request.Actor
     });
-});
+}).RequireAuthorization("doc.approve");
 
-// REJECT DOCUMENT
+// REJECT DOCUMENT (Admin hoặc Manager được giao duyệt)
 app.MapPost("/documents/{id:guid}/reject", async (
     Guid id,
     ApprovalActionRequest request,
+    HttpContext context,
     AppDbContext db,
     DocumentEventPublisher publisher) =>
 {
@@ -387,7 +544,8 @@ app.MapPost("/documents/{id:guid}/reject", async (
         return Results.BadRequest(new { message = "Actor is required" });
     }
 
-    if (!string.Equals(
+    var isAdmin = context.User.IsInRole("Admin");
+    if (!isAdmin && !string.Equals(
         document.Approver?.Trim(),
         request.Actor.Trim(),
         StringComparison.OrdinalIgnoreCase))
@@ -446,7 +604,7 @@ app.MapPost("/documents/{id:guid}/reject", async (
         rejectedBy = request.Actor,
         reason = request.Comment
     });
-});
+}).RequireAuthorization("doc.reject");
 
 // GET APPROVAL HISTORY
 app.MapGet("/documents/{id:guid}/history", async (
@@ -476,9 +634,12 @@ app.MapGet("/documents/{id:guid}/history", async (
         .ToListAsync();
 
     return Results.Ok(histories);
-});
+}).RequireAuthorization();
 
 app.Run();
+
+// DTO đăng nhập
+public record LoginRequest(string Username, string Password);
 
 // Class gửi sự kiện sang RabbitMQ
 public class DocumentEventPublisher(IConfiguration configuration, ILogger<DocumentEventPublisher> logger)
